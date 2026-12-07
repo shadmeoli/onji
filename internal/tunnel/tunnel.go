@@ -13,14 +13,20 @@ type Transport interface {
 	Forward(context.Context, string) error
 	CancelForward(context.Context, string) error
 }
+
 type Forward struct{ Local, Spec string }
+
 type Manager struct {
 	transport Transport
 	active    map[string]Forward
 }
 
-func New(t Transport) *Manager                   { return &Manager{transport: t, active: make(map[string]Forward)} }
-func (m *Manager) Get(id string) (Forward, bool) { f, ok := m.active[id]; return f, ok }
+func New(t Transport) *Manager { return &Manager{transport: t, active: make(map[string]Forward)} }
+
+func (m *Manager) Get(id string) (Forward, bool) {
+	f, ok := m.active[id]
+	return f, ok
+}
 
 func (m *Manager) Add(ctx context.Context, l discovery.Listener) (Forward, error) {
 	if f, ok := m.Get(l.ID()); ok {

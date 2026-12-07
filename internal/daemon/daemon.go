@@ -28,6 +28,7 @@ type Service struct {
 	Enabled bool   `json:"enabled"`
 	Status  string `json:"status"`
 }
+
 type HostState struct {
 	Name     string    `json:"name"`
 	SSH      string    `json:"ssh"`
@@ -36,12 +37,14 @@ type HostState struct {
 	LastScan time.Time `json:"last_scan"`
 	Services []Service `json:"services"`
 }
+
 type Stats struct {
 	Goroutines     int     `json:"goroutines"`
 	HeapBytes      uint64  `json:"heap_bytes"`
 	AllocatedBytes uint64  `json:"allocated_bytes"`
 	GCCPUSeconds   float64 `json:"gc_cpu_seconds"`
 }
+
 type State struct {
 	Started time.Time   `json:"started"`
 	Hosts   []HostState `json:"hosts"`
@@ -54,11 +57,14 @@ type connection interface {
 	Alive() bool
 	Close() error
 }
+
 type connector func(context.Context, context.Context, string, string) (connection, error)
+
 type reply struct {
 	processes []process.Info
 	err       error
 }
+
 type request struct {
 	ctx                        context.Context
 	kind, id, identity, signal string
@@ -75,6 +81,7 @@ type Daemon struct {
 	states  map[string]HostState
 	wg      sync.WaitGroup
 }
+
 type worker struct {
 	d                 *Daemon
 	cfg               config.Config
@@ -111,10 +118,11 @@ func start(ctx context.Context, cfg config.Config, dir string, connect connector
 		d.workers[host.Name] = w
 		w.publish()
 	}
+
 	for _, w := range d.workers {
-		d.wg.Add(1)
-		go func() { defer d.wg.Done(); w.run() }()
+		d.wg.Go(w.run)
 	}
+
 	return d, nil
 }
 
@@ -165,10 +173,12 @@ func (d *Daemon) SetForward(ctx context.Context, host, id string, enabled bool) 
 	_, err := d.call(ctx, host, request{kind: "forward", id: id, enabled: enabled})
 	return err
 }
+
 func (d *Daemon) Processes(ctx context.Context, host string) ([]process.Info, error) {
 	r, err := d.call(ctx, host, request{kind: "processes"})
 	return r.processes, err
 }
+
 func (d *Daemon) Signal(ctx context.Context, host string, pid int, identity, signal string, confirmed bool) error {
 	if !confirmed {
 		return errors.New("process termination requires explicit confirmation")
@@ -195,7 +205,7 @@ func (w *worker) run() {
 		case <-timer.C:
 			err := w.poll()
 			if err != nil {
-				w.failed(err)
+				w.pollFailed(err)
 				timer.Reset(backoff + time.Duration(rand.IntN(250))*time.Millisecond)
 				backoff = min(backoff*2, 30*time.Second)
 			} else {
@@ -325,14 +335,39 @@ func (w *worker) disconnect() {
 		w.records[id] = s
 	}
 }
+
+// pollFailed decides how much a poll error costs. Forwards live inside the SSH
+// master, so only a dead master justifies tearing them down; a failed command
+// on a live master leaves every working tunnel in place.
+func (w *worker) pollFailed(err error) {
+	if w.conn == nil || !w.conn.Alive() {
+		w.failed(err)
+	} else {
+		w.degraded(err)
+	}
+}
+
+// failed handles a lost connection: its tunnels are already gone, so release
+// the master and reconnect after backoff.
 func (w *worker) failed(err error) {
 	w.disconnect()
-	w.status, w.lastError = "retrying", err.Error()
+	w.report("retrying", err)
+}
+
+// degraded handles a failed command on a live connection: report it and keep
+// the master and its tunnels.
+func (w *worker) degraded(err error) {
+	w.report("error", err)
+}
+
+func (w *worker) report(status string, err error) {
+	w.status, w.lastError = status, err.Error()
 	if len(w.lastError) > 1024 {
 		w.lastError = w.lastError[:1024]
 	}
 	w.publish()
 }
+
 func (w *worker) publish() {
 	h := HostState{Name: w.host.Name, SSH: w.host.SSH, Status: w.status, Error: w.lastError, LastScan: w.lastScan, Services: make([]Service, 0, len(w.records))}
 	for _, s := range w.records {

@@ -22,6 +22,7 @@ func main() {
 		os.Exit(1)
 	}
 }
+
 func run() error {
 	path := flag.String("config", config.DefaultPath(), "configuration file")
 	socket := flag.String("socket", config.SocketPath(), "private Unix socket path")

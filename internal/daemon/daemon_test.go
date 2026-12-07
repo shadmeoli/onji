@@ -40,7 +40,13 @@ func (f *fakeConn) Run(ctx context.Context, script string) ([]byte, error) {
 	}
 	return json.Marshal(f.listeners)
 }
-func (f *fakeConn) Alive() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.alive }
+
+func (f *fakeConn) Alive() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.alive
+}
+
 func (f *fakeConn) Close() error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -49,12 +55,14 @@ func (f *fakeConn) Close() error {
 	f.active = map[string]bool{}
 	return nil
 }
+
 func (f *fakeConn) Forward(_ context.Context, s string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.active[s] = true
 	return nil
 }
+
 func (f *fakeConn) CancelForward(_ context.Context, s string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -141,6 +149,44 @@ func TestNewOnlyAndFailedScanDoesNotForgetServices(t *testing.T) {
 	}
 	if len(f.active) != 1 {
 		t.Fatal("reconnect lost new-only baseline")
+	}
+}
+
+func TestPollFailureDropsTunnelsOnlyWhenMasterIsDead(t *testing.T) {
+	w, f := testWorker(t, "all")
+	if err := w.poll(); err != nil {
+		t.Fatal(err)
+	}
+	f.failScan = true
+	err := w.poll()
+	if err == nil {
+		t.Fatal("expected scan failure")
+	}
+	w.pollFailed(err)
+	if w.conn == nil || len(f.active) != 1 || f.closed != 0 {
+		t.Fatal("scan failure on a live master dropped tunnels")
+	}
+	if w.status != "error" || w.records["127.0.0.1:3000"].Status != "forwarded" {
+		t.Fatalf("status = %q, service = %q", w.status, w.records["127.0.0.1:3000"].Status)
+	}
+
+	f.mu.Lock()
+	f.alive = false
+	f.mu.Unlock()
+	w.pollFailed(errors.New("master exited"))
+	if w.conn != nil || f.closed != 1 || w.status != "retrying" {
+		t.Fatal("dead master was not released")
+	}
+	if w.records["127.0.0.1:3000"].Status != "disconnected" {
+		t.Fatal("service not marked disconnected")
+	}
+
+	f.failScan = false
+	if err := w.poll(); err != nil {
+		t.Fatal(err)
+	}
+	if w.status != "connected" || len(f.active) != 1 {
+		t.Fatal("did not recover after reconnect")
 	}
 }
 

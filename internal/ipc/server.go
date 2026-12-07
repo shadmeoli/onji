@@ -1,4 +1,13 @@
-// Package ipc exposes a versioned HTTP API over a private Unix domain socket.
+/*
+*
+*  Dear future me, IK later when you come to try to update the IPC server
+* since you wanted it to work despite where the ssh invocation is happening
+* and you will think why would I write such a thing it would have just been great
+* vibe the whole thing but trust me bro I know why I chose this just walk with me
+* If not and you think you are smarter then change it and see what happens genius Meoli
+
+* INFO: Package ipc exposes a versioned HTTP API over a private Unix domain socket.
+ */
 package ipc
 
 import (
@@ -25,11 +34,13 @@ type Backend interface {
 	Processes(context.Context, string) ([]process.Info, error)
 	Signal(context.Context, string, int, string, string, bool) error
 }
+
 type ForwardRequest struct {
 	Host      string `json:"host"`
 	ServiceID string `json:"service_id"`
 	Enabled   bool   `json:"enabled"`
 }
+
 type SignalRequest struct {
 	Host      string `json:"host"`
 	PID       int    `json:"pid"`
@@ -46,35 +57,43 @@ type Endpoint struct {
 }
 
 func Listen(path string) (*Endpoint, error) {
+
 	if !filepath.IsAbs(path) || len(path) > 100 {
 		return nil, errors.New("socket must be an absolute path of at most 100 bytes")
 	}
+
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
+
 	info, err := os.Lstat(dir)
 	if err != nil {
 		return nil, err
 	}
+
 	stat, ok := info.Sys().(*syscall.Stat_t)
 	if !ok || !info.IsDir() || info.Mode().Perm()&0077 != 0 || stat.Uid != uint32(os.Getuid()) {
 		return nil, errors.New("socket directory must be owned by you with permissions 0700")
 	}
+
 	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0600)
 	if err != nil {
 		return nil, err
 	}
+
 	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		lock.Close()
 		return nil, errors.New("another onjid instance is using this socket")
 	}
 	failed := true
+
 	defer func() {
 		if failed {
 			lock.Close()
 		}
 	}()
+
 	if info, err := os.Lstat(path); err == nil {
 		if info.Mode()&os.ModeSocket == 0 {
 			return nil, errors.New("refusing to replace a non-socket file")
@@ -96,6 +115,7 @@ func Listen(path string) (*Endpoint, error) {
 	failed = false
 	return &Endpoint{Listener: ln, lock: lock}, nil
 }
+
 func (e *Endpoint) Close() error {
 	err := e.Listener.Close()
 	e.lock.Close()
@@ -133,6 +153,7 @@ func Handler(b Backend) http.Handler {
 		mux.ServeHTTP(w, r)
 	})
 }
+
 func decode(w http.ResponseWriter, r *http.Request, target any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	d := json.NewDecoder(r.Body)
@@ -147,6 +168,7 @@ func decode(w http.ResponseWriter, r *http.Request, target any) bool {
 	}
 	return true
 }
+
 func respond(w http.ResponseWriter, value any, err error) {
 	if err != nil {
 		w.WriteHeader(http.StatusBadRequest)
@@ -206,6 +228,7 @@ func (l *limitedListener) Accept() (net.Conn, error) {
 	}
 	return &limitedConn{Conn: c, release: func() { <-l.slots }}, nil
 }
+
 func (l *limitedListener) Close() error {
 	l.once.Do(func() { close(l.done) })
 	return l.Listener.Close()
@@ -217,4 +240,8 @@ type limitedConn struct {
 	release func()
 }
 
-func (c *limitedConn) Close() error { err := c.Conn.Close(); c.once.Do(c.release); return err }
+func (c *limitedConn) Close() error {
+	err := c.Conn.Close()
+	c.once.Do(c.release)
+	return err
+}
