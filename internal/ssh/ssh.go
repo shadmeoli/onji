@@ -14,6 +14,7 @@ import (
 	"time"
 )
 
+// Runner runs a shell command on a remote host and returns its output.
 type Runner interface {
 	Run(context.Context, string) ([]byte, error)
 }
@@ -82,6 +83,8 @@ func run(ctx context.Context, args ...string) ([]byte, error) {
 	return []byte(out.String()), nil
 }
 
+// Master is an OpenSSH control master. Commands and port forwards are
+// multiplexed over its connection.
 type Master struct {
 	target, path string
 	cancel       context.CancelFunc
@@ -91,6 +94,9 @@ type Master struct {
 	err          error // published by closing done
 }
 
+// Connect starts a control master for target with its control socket at path.
+// The master runs until lifetime is cancelled or Close is called; attempt only
+// bounds how long Connect waits for it to come up.
 func Connect(lifetime, attempt context.Context, target, path string) (*Master, error) {
 	ctx, cancel := context.WithCancel(lifetime)
 	m := &Master{target: target, path: path, cancel: cancel, done: make(chan struct{}), stderr: &cappedBuffer{limit: 4096}}
@@ -131,6 +137,7 @@ func (m *Master) control(op string) []string {
 	return []string{"-S", m.path, "-O", op, "-o", "BatchMode=yes", "--", m.target}
 }
 
+// Alive reports whether the master process is still running.
 func (m *Master) Alive() bool {
 	select {
 	case <-m.done:
@@ -140,6 +147,7 @@ func (m *Master) Alive() bool {
 	}
 }
 
+// Close stops the master and removes its control socket.
 func (m *Master) Close() error {
 	m.cancel()
 	<-m.done
@@ -147,6 +155,7 @@ func (m *Master) Close() error {
 	return nil
 }
 
+// Run runs script on the remote host through the master.
 func (m *Master) Run(ctx context.Context, script string) ([]byte, error) {
 	if !m.Alive() {
 		return nil, errors.New("SSH master is disconnected")
@@ -162,16 +171,21 @@ func (m *Master) forwarding(ctx context.Context, op, spec string) error {
 	return err
 }
 
+// Forward adds a local port forward, given in ssh -L syntax, to the master.
 func (m *Master) Forward(ctx context.Context, spec string) error {
 	return m.forwarding(ctx, "forward", spec)
 }
 
+// CancelForward removes a port forward added by Forward.
 func (m *Master) CancelForward(ctx context.Context, spec string) error {
 	return m.forwarding(ctx, "cancel", spec)
 }
 
+// Quote returns s quoted for a POSIX shell.
 func Quote(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'" }
 
+// Python runs source with python3 on the remote host, passing args as its
+// command-line arguments.
 func Python(ctx context.Context, r Runner, source string, args ...string) ([]byte, error) {
 	// Isolated mode excludes the remote working directory and PYTHONPATH from
 	// imports, so an application's signal.py cannot shadow the standard library.

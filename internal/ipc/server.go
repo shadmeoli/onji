@@ -5,9 +5,9 @@
 * and you will think why would I write such a thing it would have just been great
 * vibe the whole thing but trust me bro I know why I chose this just walk with me
 * If not and you think you are smarter then change it and see what happens genius Meoli
-
-* INFO: Package ipc exposes a versioned HTTP API over a private Unix domain socket.
  */
+
+// Package ipc exposes a versioned HTTP API over a private Unix domain socket.
 package ipc
 
 import (
@@ -28,6 +28,7 @@ import (
 	"onji/internal/process"
 )
 
+// Backend is the daemon behaviour that the API exposes.
 type Backend interface {
 	Snapshot() daemon.State
 	SetForward(context.Context, string, string, bool) error
@@ -35,12 +36,14 @@ type Backend interface {
 	Signal(context.Context, string, int, string, string, bool) error
 }
 
+// ForwardRequest is the body of POST /v1/forward.
 type ForwardRequest struct {
 	Host      string `json:"host"`
 	ServiceID string `json:"service_id"`
 	Enabled   bool   `json:"enabled"`
 }
 
+// SignalRequest is the body of POST /v1/signal.
 type SignalRequest struct {
 	Host      string `json:"host"`
 	PID       int    `json:"pid"`
@@ -56,6 +59,9 @@ type Endpoint struct {
 	lock     *os.File
 }
 
+// Listen takes the instance lock for path and listens on a Unix socket there.
+// The socket's directory must be owned by the current user with mode 0700. A
+// socket left by an earlier instance is replaced; any other file is not.
 func Listen(path string) (*Endpoint, error) {
 
 	if !filepath.IsAbs(path) || len(path) > 100 {
@@ -116,10 +122,13 @@ func Listen(path string) (*Endpoint, error) {
 	return &Endpoint{Listener: ln, lock: lock}, nil
 }
 
+// Close stops listening and releases the instance lock.
 func (e *Endpoint) Close() error {
 	return errors.Join(e.Listener.Close(), e.lock.Close())
 }
 
+// Handler returns the HTTP handler for the v1 API. It rejects browser
+// requests, which carry an Origin header.
 func Handler(b Backend) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/state", func(w http.ResponseWriter, r *http.Request) { respond(w, b.Snapshot(), nil) })
@@ -175,6 +184,9 @@ func respond(w http.ResponseWriter, value any, err error) {
 	_ = json.NewEncoder(w).Encode(value) // A failed write means the client has gone.
 }
 
+// Serve serves the API on endpoint until ctx is cancelled, then shuts down.
+// timeout is the backend's command timeout; responses may take a little longer
+// than that to write.
 func Serve(ctx context.Context, endpoint *Endpoint, backend Backend, timeout time.Duration) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()

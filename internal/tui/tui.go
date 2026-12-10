@@ -1,3 +1,4 @@
+// Package tui implements onji's terminal user interface.
 package tui
 
 import (
@@ -60,6 +61,8 @@ type model struct {
 	confirm       *ipc.SignalRequest
 }
 
+// Run opens the terminal UI and blocks until the user quits or ctx is
+// cancelled.
 func Run(ctx context.Context, client *ipc.Client) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()

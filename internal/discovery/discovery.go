@@ -1,3 +1,4 @@
+// Package discovery finds the TCP services listening on a remote host.
 package discovery
 
 import (
@@ -17,6 +18,8 @@ import (
 //go:embed listeners.py
 var script string
 
+// Listener is a TCP socket listening on a remote host, and the process that
+// owns it.
 type Listener struct {
 	Address  string `json:"address"`
 	Port     int    `json:"port"`
@@ -25,8 +28,11 @@ type Listener struct {
 	Identity string `json:"identity"`
 }
 
+// ID returns the listener's address and port, such as 127.0.0.1:3000.
 func (l Listener) ID() string { return net.JoinHostPort(l.Address, strconv.Itoa(l.Port)) }
 
+// Destination returns the remote address to forward to. A wildcard address
+// is replaced with loopback.
 func (l Listener) Destination() string {
 	if l.Address == "0.0.0.0" {
 		return "127.0.0.1"
@@ -37,6 +43,8 @@ func (l Listener) Destination() string {
 	return l.Address
 }
 
+// Scan lists the listeners on the remote host that match host's port rules.
+// It fails if there are more than limit.
 func Scan(ctx context.Context, r ssh.Runner, host config.Host, limit int) ([]Listener, error) {
 	// Marshaling a []int cannot fail.
 	include, _ := json.Marshal(append([]int{}, host.IncludePorts...))

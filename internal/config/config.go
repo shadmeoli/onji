@@ -1,3 +1,4 @@
+// Package config loads and validates the onjid configuration file.
 package config
 
 import (
@@ -11,8 +12,12 @@ import (
 	"time"
 )
 
+// Duration is a time.Duration that is written in JSON as a string such as
+// "5s".
 type Duration time.Duration
 
+// UnmarshalJSON parses a quoted duration string, as accepted by
+// time.ParseDuration.
 func (d *Duration) UnmarshalJSON(b []byte) error {
 	var s string
 	if err := json.Unmarshal(b, &s); err != nil {
@@ -23,6 +28,7 @@ func (d *Duration) UnmarshalJSON(b []byte) error {
 	return err
 }
 
+// Host is an SSH target that onjid watches for listening services.
 type Host struct {
 	Name         string `json:"name"`
 	SSH          string `json:"ssh"`
@@ -32,8 +38,11 @@ type Host struct {
 	ExcludePorts []int  `json:"exclude_ports,omitempty"`
 }
 
+// Automatic reports whether services discovered on h are forwarded without
+// being turned on by hand. It is true when AutoForward is unset.
 func (h Host) Automatic() bool { return h.AutoForward == nil || *h.AutoForward }
 
+// Config is the onjid configuration file.
 type Config struct {
 	PollInterval   Duration `json:"poll_interval"`
 	CommandTimeout Duration `json:"command_timeout"`
@@ -42,6 +51,8 @@ type Config struct {
 	Hosts          []Host   `json:"hosts"`
 }
 
+// DefaultPath returns the location of the config file in the user's config
+// directory, or onji.json if that directory is unknown.
 func DefaultPath() string {
 	dir, err := os.UserConfigDir()
 	if err != nil {
@@ -50,6 +61,9 @@ func DefaultPath() string {
 	return filepath.Join(dir, "onji", "config.json")
 }
 
+// RuntimeDir returns the directory for onji's sockets: $XDG_RUNTIME_DIR/onji
+// when XDG_RUNTIME_DIR is set, otherwise a per-user directory in the system
+// temporary directory.
 func RuntimeDir() string {
 	if dir := os.Getenv("XDG_RUNTIME_DIR"); filepath.IsAbs(dir) {
 		return filepath.Join(dir, "onji")
@@ -57,8 +71,11 @@ func RuntimeDir() string {
 	return filepath.Join(os.TempDir(), fmt.Sprintf("onji-%d", os.Getuid()))
 }
 
+// SocketPath returns the default path of the daemon's Unix socket.
 func SocketPath() string { return filepath.Join(RuntimeDir(), "onji.sock") }
 
+// Load reads and validates the config at path. Omitted limits get their
+// defaults. The file must hold exactly one JSON object with no unknown fields.
 func Load(path string) (Config, error) {
 	c := Config{PollInterval: Duration(5 * time.Second), CommandTimeout: Duration(15 * time.Second), MaxServices: 256, MaxProcesses: 2048}
 	f, err := os.Open(path)
@@ -82,6 +99,8 @@ var (
 	sshRE  = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_@.:%+\[\]-]{0,253}$`)
 )
 
+// Validate checks c's limits and hosts, and fills in each host's default
+// discovery mode and excluded ports.
 func (c *Config) Validate() error {
 	if len(c.Hosts) == 0 || len(c.Hosts) > 32 {
 		return errors.New("configure between 1 and 32 hosts")

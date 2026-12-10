@@ -1,3 +1,4 @@
+// Package tunnel manages the local port forwards for discovered services.
 package tunnel
 
 import (
@@ -9,25 +10,35 @@ import (
 	"onji/internal/discovery"
 )
 
+// Transport adds and removes port forwards given in ssh -L syntax.
 type Transport interface {
 	Forward(context.Context, string) error
 	CancelForward(context.Context, string) error
 }
 
+// Forward is an active port forward: Local is the local address and Spec its
+// ssh -L specification.
 type Forward struct{ Local, Spec string }
 
+// Manager tracks the forwards made through one Transport. It is not safe for
+// concurrent use.
 type Manager struct {
 	transport Transport
 	active    map[string]Forward
 }
 
+// New returns a Manager with no forwards that uses t.
 func New(t Transport) *Manager { return &Manager{transport: t, active: make(map[string]Forward)} }
 
+// Lookup returns the active forward for service id, if there is one.
 func (m *Manager) Lookup(id string) (Forward, bool) {
 	f, ok := m.active[id]
 	return f, ok
 }
 
+// Add forwards l to the same local port if it is free, otherwise to another
+// free port, and returns the forward. If l is already forwarded, Add returns
+// the existing forward.
 func (m *Manager) Add(ctx context.Context, l discovery.Listener) (Forward, error) {
 	if f, ok := m.Lookup(l.ID()); ok {
 		return f, nil
@@ -61,6 +72,8 @@ func (m *Manager) Add(ctx context.Context, l discovery.Listener) (Forward, error
 	return Forward{}, fmt.Errorf("cannot create forward: %w", last)
 }
 
+// Remove cancels the forward for service id. It does nothing if id has no
+// forward.
 func (m *Manager) Remove(ctx context.Context, id string) error {
 	f, ok := m.active[id]
 	if !ok {

@@ -21,6 +21,8 @@ import (
 	"onji/internal/tunnel"
 )
 
+// Service is a listening service discovered on a host, with its forwarding
+// state.
 type Service struct {
 	discovery.Listener
 	ID      string `json:"id"`
@@ -29,6 +31,7 @@ type Service struct {
 	Status  string `json:"status"`
 }
 
+// HostState is the published state of a host and its services.
 type HostState struct {
 	Name     string    `json:"name"`
 	SSH      string    `json:"ssh"`
@@ -38,6 +41,7 @@ type HostState struct {
 	Services []Service `json:"services"`
 }
 
+// Stats reports the daemon's own runtime resource use.
 type Stats struct {
 	Goroutines     int     `json:"goroutines"`
 	HeapBytes      uint64  `json:"heap_bytes"`
@@ -45,6 +49,7 @@ type Stats struct {
 	GCCPUSeconds   float64 `json:"gc_cpu_seconds"`
 }
 
+// State is a snapshot of the daemon and every host it watches.
 type State struct {
 	Started time.Time   `json:"started"`
 	Hosts   []HostState `json:"hosts"`
@@ -73,6 +78,8 @@ type request struct {
 	reply                      chan reply
 }
 
+// Daemon runs one worker per configured host and hands out copies of their
+// state.
 type Daemon struct {
 	ctx     context.Context
 	started time.Time
@@ -98,6 +105,9 @@ type worker struct {
 	lastScan          time.Time
 }
 
+// Start validates cfg and starts a worker for each host, with SSH control
+// sockets in controlDir. Workers stop when ctx is cancelled; Wait blocks until
+// they have.
 func Start(ctx context.Context, cfg config.Config, controlDir string) (*Daemon, error) {
 	return start(ctx, cfg, controlDir, func(life, attempt context.Context, host, path string) (connection, error) {
 		return ssh.Connect(life, attempt, host, path)
@@ -126,8 +136,10 @@ func start(ctx context.Context, cfg config.Config, dir string, connect connector
 	return d, nil
 }
 
+// Wait blocks until every worker has stopped.
 func (d *Daemon) Wait() { d.wg.Wait() }
 
+// Snapshot returns a copy of the current state of every host, sorted by name.
 func (d *Daemon) Snapshot() State {
 	s := State{Started: d.started, Hosts: make([]HostState, 0, len(d.workers))}
 	d.mu.RLock()
@@ -169,16 +181,20 @@ func (d *Daemon) call(ctx context.Context, host string, r request) (reply, error
 	}
 }
 
+// SetForward turns the tunnel for service id on host on or off.
 func (d *Daemon) SetForward(ctx context.Context, host, id string, enabled bool) error {
 	_, err := d.call(ctx, host, request{kind: "forward", id: id, enabled: enabled})
 	return err
 }
 
+// Processes lists the processes on host that the SSH user owns.
 func (d *Daemon) Processes(ctx context.Context, host string) ([]process.Info, error) {
 	r, err := d.call(ctx, host, request{kind: "processes"})
 	return r.processes, err
 }
 
+// Signal sends signal (TERM or KILL) to process pid on host if it still has
+// the given identity. It refuses unless confirmed is true.
 func (d *Daemon) Signal(ctx context.Context, host string, pid int, identity, signal string, confirmed bool) error {
 	if !confirmed {
 		return errors.New("process termination requires explicit confirmation")

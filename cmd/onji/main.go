@@ -1,3 +1,6 @@
+// Onji is the command-line client for onjid. It opens a terminal UI by
+// default, and has commands to list services and processes, turn tunnels on
+// and off, and stop remote processes.
 package main
 
 import (
