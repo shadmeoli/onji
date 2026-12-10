@@ -1,3 +1,4 @@
+// Package tui implements onji's terminal user interface.
 package tui
 
 import (
@@ -18,9 +19,11 @@ import (
 	"onji/internal/process"
 )
 
-var accent = lipgloss.NewStyle().Foreground(lipgloss.Color("#82D9C8")).Bold(true)
-var muted = lipgloss.NewStyle().Foreground(lipgloss.Color("#8E98AB"))
-var warning = lipgloss.NewStyle().Foreground(lipgloss.Color("#FFBB78"))
+var (
+	accent  = lipgloss.NewStyle().Foreground(lipgloss.Color("#82D9C8")).Bold(true)
+	muted   = lipgloss.NewStyle().Foreground(lipgloss.Color("#8E98AB"))
+	warning = lipgloss.NewStyle().Foreground(lipgloss.Color("#FFBB78"))
+)
 
 type refreshMsg struct {
 	state     daemon.State
@@ -28,8 +31,11 @@ type refreshMsg struct {
 	host      string
 	err       error
 }
+
 type tickMsg struct{}
+
 type actionMsg struct{ err error }
+
 type row struct {
 	host    string
 	service daemon.Service
@@ -55,6 +61,8 @@ type model struct {
 	confirm       *ipc.SignalRequest
 }
 
+// Run opens the terminal UI and blocks until the user quits or ctx is
+// cancelled.
 func Run(ctx context.Context, client *ipc.Client) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -70,6 +78,7 @@ func Run(ctx context.Context, client *ipc.Client) error {
 }
 
 func (m model) Init() tea.Cmd { return m.refresh() }
+
 func (m model) refresh() tea.Cmd {
 	client, ctx, host := m.client, m.ctx, m.processHost
 	return func() tea.Msg {

@@ -1,3 +1,6 @@
+// Onji is the command-line client for onjid. It opens a terminal UI by
+// default, and has commands to list services and processes, turn tunnels on
+// and off, and stop remote processes.
 package main
 
 import (
@@ -28,6 +31,7 @@ func main() {
 		os.Exit(1)
 	}
 }
+
 func run() error {
 	return runArgs(os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
 }
@@ -183,6 +187,7 @@ Closing onji leaves onjid and its tunnels running.`)
 		return fmt.Errorf("unknown command %q; use onji --help", args[0])
 	}
 }
+
 func clean(s string) string {
 	return strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {

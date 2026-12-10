@@ -14,6 +14,7 @@ import (
 	"time"
 )
 
+// Runner runs a shell command on a remote host and returns its output.
 type Runner interface {
 	Run(context.Context, string) ([]byte, error)
 }
@@ -36,11 +37,15 @@ func (b *cappedBuffer) Write(p []byte) (int, error) {
 		p = p[:left]
 		b.overflow = true
 	}
-	_, _ = b.b.Write(p)
+	_, _ = b.b.Write(p) // bytes.Buffer.Write always returns a nil error.
 	return n, nil
 }
 
-func (b *cappedBuffer) String() string { b.mu.Lock(); defer b.mu.Unlock(); return b.b.String() }
+func (b *cappedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.b.String()
+}
 
 func command(ctx context.Context, args ...string) *exec.Cmd {
 	c := exec.CommandContext(ctx, "ssh", args...)
@@ -67,7 +72,10 @@ func run(ctx context.Context, args ...string) ([]byte, error) {
 		return nil, ctx.Err()
 	}
 	if err != nil {
-		return nil, fmt.Errorf("ssh: %w: %s", err, strings.TrimSpace(stderr.String()))
+		if msg := strings.TrimSpace(stderr.String()); msg != "" {
+			return nil, fmt.Errorf("ssh: %s: %w", msg, err)
+		}
+		return nil, fmt.Errorf("ssh: %w", err)
 	}
 	if out.overflow {
 		return nil, errors.New("SSH output exceeded 2 MiB; narrow discovery rules")
@@ -75,6 +83,8 @@ func run(ctx context.Context, args ...string) ([]byte, error) {
 	return []byte(out.String()), nil
 }
 
+// Master is an OpenSSH control master. Commands and port forwards are
+// multiplexed over its connection.
 type Master struct {
 	target, path string
 	cancel       context.CancelFunc
@@ -84,6 +94,9 @@ type Master struct {
 	err          error // published by closing done
 }
 
+// Connect starts a control master for target with its control socket at path.
+// The master runs until lifetime is cancelled or Close is called; attempt only
+// bounds how long Connect waits for it to come up.
 func Connect(lifetime, attempt context.Context, target, path string) (*Master, error) {
 	ctx, cancel := context.WithCancel(lifetime)
 	m := &Master{target: target, path: path, cancel: cancel, done: make(chan struct{}), stderr: &cappedBuffer{limit: 4096}}
@@ -123,6 +136,8 @@ func Connect(lifetime, attempt context.Context, target, path string) (*Master, e
 func (m *Master) control(op string) []string {
 	return []string{"-S", m.path, "-O", op, "-o", "BatchMode=yes", "--", m.target}
 }
+
+// Alive reports whether the master process is still running.
 func (m *Master) Alive() bool {
 	select {
 	case <-m.done:
@@ -131,13 +146,16 @@ func (m *Master) Alive() bool {
 		return true
 	}
 }
+
+// Close stops the master and removes its control socket.
 func (m *Master) Close() error {
 	m.cancel()
 	<-m.done
-	_ = os.Remove(m.path)
+	_ = os.Remove(m.path) // ssh usually removes it; this only clears a leftover.
 	return nil
 }
 
+// Run runs script on the remote host through the master.
 func (m *Master) Run(ctx context.Context, script string) ([]byte, error) {
 	if !m.Alive() {
 		return nil, errors.New("SSH master is disconnected")
@@ -152,14 +170,22 @@ func (m *Master) forwarding(ctx context.Context, op, spec string) error {
 	_, err := run(ctx, "-S", m.path, "-O", op, "-o", "BatchMode=yes", "-o", "ExitOnForwardFailure=yes", "-L", spec, "--", m.target)
 	return err
 }
+
+// Forward adds a local port forward, given in ssh -L syntax, to the master.
 func (m *Master) Forward(ctx context.Context, spec string) error {
 	return m.forwarding(ctx, "forward", spec)
 }
+
+// CancelForward removes a port forward added by Forward.
 func (m *Master) CancelForward(ctx context.Context, spec string) error {
 	return m.forwarding(ctx, "cancel", spec)
 }
 
+// Quote returns s quoted for a POSIX shell.
 func Quote(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'" }
+
+// Python runs source with python3 on the remote host, passing args as its
+// command-line arguments.
 func Python(ctx context.Context, r Runner, source string, args ...string) ([]byte, error) {
 	// Isolated mode excludes the remote working directory and PYTHONPATH from
 	// imports, so an application's signal.py cannot shadow the standard library.

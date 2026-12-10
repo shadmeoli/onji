@@ -1,3 +1,6 @@
+// Onjid is the onji daemon. It keeps SSH connections to the configured hosts,
+// discovers their listening services, forwards them to local ports, and serves
+// its state to onji over a private Unix socket.
 package main
 
 import (
@@ -22,6 +25,7 @@ func main() {
 		os.Exit(1)
 	}
 }
+
 func run() error {
 	path := flag.String("config", config.DefaultPath(), "configuration file")
 	socket := flag.String("socket", config.SocketPath(), "private Unix socket path")
