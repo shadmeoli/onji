@@ -23,13 +23,13 @@ type Manager struct {
 
 func New(t Transport) *Manager { return &Manager{transport: t, active: make(map[string]Forward)} }
 
-func (m *Manager) Get(id string) (Forward, bool) {
+func (m *Manager) Lookup(id string) (Forward, bool) {
 	f, ok := m.active[id]
 	return f, ok
 }
 
 func (m *Manager) Add(ctx context.Context, l discovery.Listener) (Forward, error) {
-	if f, ok := m.Get(l.ID()); ok {
+	if f, ok := m.Lookup(l.ID()); ok {
 		return f, nil
 	}
 	var last error
