@@ -71,7 +71,10 @@ func run(ctx context.Context, args ...string) ([]byte, error) {
 		return nil, ctx.Err()
 	}
 	if err != nil {
-		return nil, fmt.Errorf("ssh: %w: %s", err, strings.TrimSpace(stderr.String()))
+		if msg := strings.TrimSpace(stderr.String()); msg != "" {
+			return nil, fmt.Errorf("ssh: %s: %w", msg, err)
+		}
+		return nil, fmt.Errorf("ssh: %w", err)
 	}
 	if out.overflow {
 		return nil, errors.New("SSH output exceeded 2 MiB; narrow discovery rules")
