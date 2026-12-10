@@ -28,6 +28,7 @@ func main() {
 		os.Exit(1)
 	}
 }
+
 func run() error {
 	return runArgs(os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
 }
@@ -183,6 +184,7 @@ Closing onji leaves onjid and its tunnels running.`)
 		return fmt.Errorf("unknown command %q; use onji --help", args[0])
 	}
 }
+
 func clean(s string) string {
 	return strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {

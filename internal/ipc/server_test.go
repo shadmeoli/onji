@@ -19,10 +19,13 @@ type backend struct{ signals int }
 func (*backend) Snapshot() daemon.State {
 	return daemon.State{Hosts: []daemon.HostState{{Name: "dev", Status: "connected"}}}
 }
+
 func (*backend) SetForward(context.Context, string, string, bool) error { return nil }
+
 func (*backend) Processes(context.Context, string) ([]process.Info, error) {
 	return []process.Info{}, nil
 }
+
 func (b *backend) Signal(_ context.Context, _ string, _ int, _ string, _ string, confirmed bool) error {
 	if confirmed {
 		b.signals++

@@ -28,7 +28,9 @@ func NewClient(socket string) *Client {
 		}}
 	return &Client{http: &http.Client{Transport: t, Timeout: 125 * time.Second}, transport: t}
 }
+
 func (c *Client) Close() { c.transport.CloseIdleConnections() }
+
 func (c *Client) call(ctx context.Context, method, path string, body, result any) error {
 	var buf bytes.Buffer
 	if body != nil {
@@ -67,19 +69,23 @@ func (c *Client) call(ctx context.Context, method, path string, body, result any
 	}
 	return json.Unmarshal(b, result)
 }
+
 func (c *Client) State(ctx context.Context) (daemon.State, error) {
 	var s daemon.State
 	err := c.call(ctx, "GET", "/v1/state", nil, &s)
 	return s, err
 }
+
 func (c *Client) Processes(ctx context.Context, host string) ([]process.Info, error) {
 	var p []process.Info
 	err := c.call(ctx, "GET", "/v1/processes?host="+url.QueryEscape(host), nil, &p)
 	return p, err
 }
+
 func (c *Client) Forward(ctx context.Context, q ForwardRequest) error {
 	return c.call(ctx, "POST", "/v1/forward", q, nil)
 }
+
 func (c *Client) Signal(ctx context.Context, q SignalRequest) error {
 	return c.call(ctx, "POST", "/v1/signal", q, nil)
 }

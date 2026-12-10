@@ -28,6 +28,7 @@ type Service struct {
 	Enabled bool   `json:"enabled"`
 	Status  string `json:"status"`
 }
+
 type HostState struct {
 	Name     string    `json:"name"`
 	SSH      string    `json:"ssh"`
@@ -36,12 +37,14 @@ type HostState struct {
 	LastScan time.Time `json:"last_scan"`
 	Services []Service `json:"services"`
 }
+
 type Stats struct {
 	Goroutines     int     `json:"goroutines"`
 	HeapBytes      uint64  `json:"heap_bytes"`
 	AllocatedBytes uint64  `json:"allocated_bytes"`
 	GCCPUSeconds   float64 `json:"gc_cpu_seconds"`
 }
+
 type State struct {
 	Started time.Time   `json:"started"`
 	Hosts   []HostState `json:"hosts"`
@@ -54,11 +57,14 @@ type connection interface {
 	Alive() bool
 	Close() error
 }
+
 type connector func(context.Context, context.Context, string, string) (connection, error)
+
 type reply struct {
 	processes []process.Info
 	err       error
 }
+
 type request struct {
 	ctx                        context.Context
 	kind, id, identity, signal string
@@ -75,6 +81,7 @@ type Daemon struct {
 	states  map[string]HostState
 	wg      sync.WaitGroup
 }
+
 type worker struct {
 	d                 *Daemon
 	cfg               config.Config
@@ -166,10 +173,12 @@ func (d *Daemon) SetForward(ctx context.Context, host, id string, enabled bool) 
 	_, err := d.call(ctx, host, request{kind: "forward", id: id, enabled: enabled})
 	return err
 }
+
 func (d *Daemon) Processes(ctx context.Context, host string) ([]process.Info, error) {
 	r, err := d.call(ctx, host, request{kind: "processes"})
 	return r.processes, err
 }
+
 func (d *Daemon) Signal(ctx context.Context, host string, pid int, identity, signal string, confirmed bool) error {
 	if !confirmed {
 		return errors.New("process termination requires explicit confirmation")
@@ -358,6 +367,7 @@ func (w *worker) report(status string, err error) {
 	}
 	w.publish()
 }
+
 func (w *worker) publish() {
 	h := HostState{Name: w.host.Name, SSH: w.host.SSH, Status: w.status, Error: w.lastError, LastScan: w.lastScan, Services: make([]Service, 0, len(w.records))}
 	for _, s := range w.records {

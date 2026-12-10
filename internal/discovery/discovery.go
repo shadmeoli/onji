@@ -26,6 +26,7 @@ type Listener struct {
 }
 
 func (l Listener) ID() string { return net.JoinHostPort(l.Address, strconv.Itoa(l.Port)) }
+
 func (l Listener) Destination() string {
 	if l.Address == "0.0.0.0" {
 		return "127.0.0.1"

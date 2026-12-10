@@ -40,7 +40,11 @@ func (b *cappedBuffer) Write(p []byte) (int, error) {
 	return n, nil
 }
 
-func (b *cappedBuffer) String() string { b.mu.Lock(); defer b.mu.Unlock(); return b.b.String() }
+func (b *cappedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.b.String()
+}
 
 func command(ctx context.Context, args ...string) *exec.Cmd {
 	c := exec.CommandContext(ctx, "ssh", args...)
@@ -123,6 +127,7 @@ func Connect(lifetime, attempt context.Context, target, path string) (*Master, e
 func (m *Master) control(op string) []string {
 	return []string{"-S", m.path, "-O", op, "-o", "BatchMode=yes", "--", m.target}
 }
+
 func (m *Master) Alive() bool {
 	select {
 	case <-m.done:
@@ -131,6 +136,7 @@ func (m *Master) Alive() bool {
 		return true
 	}
 }
+
 func (m *Master) Close() error {
 	m.cancel()
 	<-m.done
@@ -152,14 +158,17 @@ func (m *Master) forwarding(ctx context.Context, op, spec string) error {
 	_, err := run(ctx, "-S", m.path, "-O", op, "-o", "BatchMode=yes", "-o", "ExitOnForwardFailure=yes", "-L", spec, "--", m.target)
 	return err
 }
+
 func (m *Master) Forward(ctx context.Context, spec string) error {
 	return m.forwarding(ctx, "forward", spec)
 }
+
 func (m *Master) CancelForward(ctx context.Context, spec string) error {
 	return m.forwarding(ctx, "cancel", spec)
 }
 
 func Quote(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'" }
+
 func Python(ctx context.Context, r Runner, source string, args ...string) ([]byte, error) {
 	// Isolated mode excludes the remote working directory and PYTHONPATH from
 	// imports, so an application's signal.py cannot shadow the standard library.

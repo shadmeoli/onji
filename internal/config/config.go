@@ -77,8 +77,10 @@ func Load(path string) (Config, error) {
 	return c, c.Validate()
 }
 
-var nameRE = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
-var sshRE = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_@.:%+\[\]-]{0,253}$`)
+var (
+	nameRE = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
+	sshRE  = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_@.:%+\[\]-]{0,253}$`)
+)
 
 func (c *Config) Validate() error {
 	if len(c.Hosts) == 0 || len(c.Hosts) > 32 {
