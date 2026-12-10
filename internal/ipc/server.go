@@ -117,9 +117,7 @@ func Listen(path string) (*Endpoint, error) {
 }
 
 func (e *Endpoint) Close() error {
-	err := e.Listener.Close()
-	e.lock.Close()
-	return err
+	return errors.Join(e.Listener.Close(), e.lock.Close())
 }
 
 func Handler(b Backend) http.Handler {
