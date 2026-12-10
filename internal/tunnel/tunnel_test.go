@@ -22,7 +22,12 @@ func (t *transport) Forward(_ context.Context, s string) error {
 	}
 	return nil
 }
-func (t *transport) CancelForward(_ context.Context, s string) error { t.removed = s; return nil }
+
+func (t *transport) CancelForward(_ context.Context, s string) error {
+	t.removed = s
+	return nil
+}
+
 func TestCollisionFallbackAndExactCancellation(t *testing.T) {
 	tr := &transport{failures: 1}
 	m := New(tr)
@@ -47,6 +52,7 @@ func TestCollisionFallbackAndExactCancellation(t *testing.T) {
 		t.Fatal("cancelled a different forward")
 	}
 }
+
 func TestRetriesAreBounded(t *testing.T) {
 	tr := &transport{failures: 100}
 	m := New(tr)

@@ -40,7 +40,13 @@ func (f *fakeConn) Run(ctx context.Context, script string) ([]byte, error) {
 	}
 	return json.Marshal(f.listeners)
 }
-func (f *fakeConn) Alive() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.alive }
+
+func (f *fakeConn) Alive() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.alive
+}
+
 func (f *fakeConn) Close() error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -49,12 +55,14 @@ func (f *fakeConn) Close() error {
 	f.active = map[string]bool{}
 	return nil
 }
+
 func (f *fakeConn) Forward(_ context.Context, s string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.active[s] = true
 	return nil
 }
+
 func (f *fakeConn) CancelForward(_ context.Context, s string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

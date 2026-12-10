@@ -1,3 +1,12 @@
+/*
+*
+*  Dear future me, IK later when you come to try to update the IPC server
+* since you wanted it to work despite where the ssh invocation is happening
+* and you will think why would I write such a thing it would have just been great
+* vibe the whole thing but trust me bro I know why I chose this just walk with me
+* If not and you think you are smarter then change it and see what happens genius Meoli
+ */
+
 // Package ipc exposes a versioned HTTP API over a private Unix domain socket.
 package ipc
 
@@ -19,17 +28,22 @@ import (
 	"onji/internal/process"
 )
 
+// Backend is the daemon behaviour that the API exposes.
 type Backend interface {
 	Snapshot() daemon.State
 	SetForward(context.Context, string, string, bool) error
 	Processes(context.Context, string) ([]process.Info, error)
 	Signal(context.Context, string, int, string, string, bool) error
 }
+
+// ForwardRequest is the body of POST /v1/forward.
 type ForwardRequest struct {
 	Host      string `json:"host"`
 	ServiceID string `json:"service_id"`
 	Enabled   bool   `json:"enabled"`
 }
+
+// SignalRequest is the body of POST /v1/signal.
 type SignalRequest struct {
 	Host      string `json:"host"`
 	PID       int    `json:"pid"`
@@ -45,36 +59,47 @@ type Endpoint struct {
 	lock     *os.File
 }
 
+// Listen takes the instance lock for path and listens on a Unix socket there.
+// The socket's directory must be owned by the current user with mode 0700. A
+// socket left by an earlier instance is replaced; any other file is not.
 func Listen(path string) (*Endpoint, error) {
+
 	if !filepath.IsAbs(path) || len(path) > 100 {
 		return nil, errors.New("socket must be an absolute path of at most 100 bytes")
 	}
+
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
+
 	info, err := os.Lstat(dir)
 	if err != nil {
 		return nil, err
 	}
+
 	stat, ok := info.Sys().(*syscall.Stat_t)
 	if !ok || !info.IsDir() || info.Mode().Perm()&0077 != 0 || stat.Uid != uint32(os.Getuid()) {
 		return nil, errors.New("socket directory must be owned by you with permissions 0700")
 	}
+
 	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0600)
 	if err != nil {
 		return nil, err
 	}
+
 	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		lock.Close()
+		_ = lock.Close() // The lock is held elsewhere; report that instead.
 		return nil, errors.New("another onjid instance is using this socket")
 	}
 	failed := true
+
 	defer func() {
 		if failed {
-			lock.Close()
+			_ = lock.Close() // Listen's own error is the one to report.
 		}
 	}()
+
 	if info, err := os.Lstat(path); err == nil {
 		if info.Mode()&os.ModeSocket == 0 {
 			return nil, errors.New("refusing to replace a non-socket file")
@@ -90,18 +115,20 @@ func Listen(path string) (*Endpoint, error) {
 		return nil, err
 	}
 	if err := os.Chmod(path, 0600); err != nil {
-		ln.Close()
+		_ = ln.Close() // The Chmod error is the one to report.
 		return nil, err
 	}
 	failed = false
 	return &Endpoint{Listener: ln, lock: lock}, nil
 }
+
+// Close stops listening and releases the instance lock.
 func (e *Endpoint) Close() error {
-	err := e.Listener.Close()
-	e.lock.Close()
-	return err
+	return errors.Join(e.Listener.Close(), e.lock.Close())
 }
 
+// Handler returns the HTTP handler for the v1 API. It rejects browser
+// requests, which carry an Origin header.
 func Handler(b Backend) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/state", func(w http.ResponseWriter, r *http.Request) { respond(w, b.Snapshot(), nil) })
@@ -133,6 +160,7 @@ func Handler(b Backend) http.Handler {
 		mux.ServeHTTP(w, r)
 	})
 }
+
 func decode(w http.ResponseWriter, r *http.Request, target any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	d := json.NewDecoder(r.Body)
@@ -147,14 +175,18 @@ func decode(w http.ResponseWriter, r *http.Request, target any) bool {
 	}
 	return true
 }
+
 func respond(w http.ResponseWriter, value any, err error) {
 	if err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		value = map[string]string{"error": err.Error()}
 	}
-	_ = json.NewEncoder(w).Encode(value)
+	_ = json.NewEncoder(w).Encode(value) // A failed write means the client has gone.
 }
 
+// Serve serves the API on endpoint until ctx is cancelled, then shuts down.
+// timeout is the backend's command timeout; responses may take a little longer
+// than that to write.
 func Serve(ctx context.Context, endpoint *Endpoint, backend Backend, timeout time.Duration) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -169,13 +201,13 @@ func Serve(ctx context.Context, endpoint *Endpoint, backend Backend, timeout tim
 		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		if err := server.Shutdown(shutdown); err != nil {
-			_ = server.Close()
+			_ = server.Close() // Graceful shutdown timed out; force it.
 		}
 	}()
 	err := server.Serve(ln)
 	if ctx.Err() == nil {
 		cancel()
-		_ = server.Close()
+		_ = server.Close() // Serve's error is the one to report.
 		<-finished
 		return fmt.Errorf("IPC server: %w", err)
 	}
@@ -206,6 +238,7 @@ func (l *limitedListener) Accept() (net.Conn, error) {
 	}
 	return &limitedConn{Conn: c, release: func() { <-l.slots }}, nil
 }
+
 func (l *limitedListener) Close() error {
 	l.once.Do(func() { close(l.done) })
 	return l.Listener.Close()
@@ -217,4 +250,8 @@ type limitedConn struct {
 	release func()
 }
 
-func (c *limitedConn) Close() error { err := c.Conn.Close(); c.once.Do(c.release); return err }
+func (c *limitedConn) Close() error {
+	err := c.Conn.Close()
+	c.once.Do(c.release)
+	return err
+}
