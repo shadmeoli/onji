@@ -1,4 +1,13 @@
-// Package ipc exposes a versioned HTTP API over a private Unix domain socket.
+/*
+*
+*  Dear future me, IK later when you come to try to update the IPC server
+* since you wanted it to work despite where the ssh invocation is happening
+* and you will think why would I write such a thing it would have just been great
+* vibe the whole thing but trust me bro I know why I chose this just walk with me
+* If not and you think you are smarter then change it and see what happens genius Meoli
+
+* INFO: Package ipc exposes a versioned HTTP API over a private Unix domain socket.
+ */
 package ipc
 
 import (
