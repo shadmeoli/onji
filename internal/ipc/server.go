@@ -83,14 +83,14 @@ func Listen(path string) (*Endpoint, error) {
 	}
 
 	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		lock.Close()
+		_ = lock.Close() // The lock is held elsewhere; report that instead.
 		return nil, errors.New("another onjid instance is using this socket")
 	}
 	failed := true
 
 	defer func() {
 		if failed {
-			lock.Close()
+			_ = lock.Close() // Listen's own error is the one to report.
 		}
 	}()
 
@@ -109,7 +109,7 @@ func Listen(path string) (*Endpoint, error) {
 		return nil, err
 	}
 	if err := os.Chmod(path, 0600); err != nil {
-		ln.Close()
+		_ = ln.Close() // The Chmod error is the one to report.
 		return nil, err
 	}
 	failed = false
@@ -172,7 +172,7 @@ func respond(w http.ResponseWriter, value any, err error) {
 		w.WriteHeader(http.StatusBadRequest)
 		value = map[string]string{"error": err.Error()}
 	}
-	_ = json.NewEncoder(w).Encode(value)
+	_ = json.NewEncoder(w).Encode(value) // A failed write means the client has gone.
 }
 
 func Serve(ctx context.Context, endpoint *Endpoint, backend Backend, timeout time.Duration) error {
@@ -189,13 +189,13 @@ func Serve(ctx context.Context, endpoint *Endpoint, backend Backend, timeout tim
 		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		if err := server.Shutdown(shutdown); err != nil {
-			_ = server.Close()
+			_ = server.Close() // Graceful shutdown timed out; force it.
 		}
 	}()
 	err := server.Serve(ln)
 	if ctx.Err() == nil {
 		cancel()
-		_ = server.Close()
+		_ = server.Close() // Serve's error is the one to report.
 		<-finished
 		return fmt.Errorf("IPC server: %w", err)
 	}

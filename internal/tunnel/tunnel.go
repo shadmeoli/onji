@@ -46,7 +46,7 @@ func (m *Manager) Add(ctx context.Context, l discovery.Listener) (Forward, error
 				return Forward{}, err
 			}
 			port = ln.Addr().(*net.TCPAddr).Port
-			ln.Close()
+			_ = ln.Close() // Only the port number was needed.
 		}
 		local := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
 		spec := local + ":" + net.JoinHostPort(l.Destination(), strconv.Itoa(l.Port))

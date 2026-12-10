@@ -322,7 +322,7 @@ func (w *worker) handle(r request) reply {
 
 func (w *worker) disconnect() {
 	if w.conn != nil {
-		_ = w.conn.Close()
+		_ = w.conn.Close() // The connection is dropped either way.
 	}
 	w.conn, w.tunnels = nil, nil
 	for id, s := range w.records {

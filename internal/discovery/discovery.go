@@ -38,6 +38,7 @@ func (l Listener) Destination() string {
 }
 
 func Scan(ctx context.Context, r ssh.Runner, host config.Host, limit int) ([]Listener, error) {
+	// Marshaling a []int cannot fail.
 	include, _ := json.Marshal(append([]int{}, host.IncludePorts...))
 	exclude, _ := json.Marshal(append([]int{}, host.ExcludePorts...))
 	b, err := ssh.Python(ctx, r, process.Prelude+"\n"+script, strconv.Itoa(limit), string(include), string(exclude))

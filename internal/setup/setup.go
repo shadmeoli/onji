@@ -225,15 +225,15 @@ func manual(editor func(string) error) ([]byte, error) {
 	keep := false
 	defer func() {
 		if !keep {
-			_ = os.Remove(draft)
+			_ = os.Remove(draft) // Best-effort cleanup of the draft.
 		}
 	}()
 	if err := f.Chmod(0o600); err != nil {
-		_ = f.Close()
+		_ = f.Close() // The earlier error is the one to report.
 		return nil, err
 	}
 	if _, err := f.Write(Template()); err != nil {
-		_ = f.Close()
+		_ = f.Close() // The earlier error is the one to report.
 		return nil, err
 	}
 	if err := f.Close(); err != nil {
@@ -475,15 +475,15 @@ func write(path string, body []byte) error {
 	done := false
 	defer func() {
 		if !done {
-			_ = os.Remove(tmp)
+			_ = os.Remove(tmp) // Best-effort cleanup of the temporary file.
 		}
 	}()
 	if err := f.Chmod(0o600); err != nil {
-		_ = f.Close()
+		_ = f.Close() // The earlier error is the one to report.
 		return err
 	}
 	if _, err := f.Write(body); err != nil {
-		_ = f.Close()
+		_ = f.Close() // The earlier error is the one to report.
 		return err
 	}
 	if err := f.Close(); err != nil {

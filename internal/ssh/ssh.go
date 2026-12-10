@@ -36,7 +36,7 @@ func (b *cappedBuffer) Write(p []byte) (int, error) {
 		p = p[:left]
 		b.overflow = true
 	}
-	_, _ = b.b.Write(p)
+	_, _ = b.b.Write(p) // bytes.Buffer.Write always returns a nil error.
 	return n, nil
 }
 
@@ -143,7 +143,7 @@ func (m *Master) Alive() bool {
 func (m *Master) Close() error {
 	m.cancel()
 	<-m.done
-	_ = os.Remove(m.path)
+	_ = os.Remove(m.path) // ssh usually removes it; this only clears a leftover.
 	return nil
 }
 
