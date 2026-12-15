@@ -187,11 +187,15 @@ func Quote(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\"'\"'")
 // Python runs source with python3 on the remote host, passing args as its
 // command-line arguments.
 func Python(ctx context.Context, r Runner, source string, args ...string) ([]byte, error) {
+	var cmd strings.Builder
 	// Isolated mode excludes the remote working directory and PYTHONPATH from
 	// imports, so an application's signal.py cannot shadow the standard library.
-	cmd := "python3 -I -c " + Quote(source)
+	cmd.WriteString("python3 -I -c ")
+	cmd.WriteString(Quote(source))
 	for _, arg := range args {
-		cmd += " " + Quote(arg)
+		cmd.WriteString(" ")
+		cmd.WriteString(Quote(arg))
 	}
-	return r.Run(ctx, cmd)
+
+	return r.Run(ctx, cmd.String())
 }

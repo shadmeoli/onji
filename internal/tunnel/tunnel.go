@@ -36,6 +36,15 @@ func (m *Manager) Lookup(id string) (Forward, bool) {
 	return f, ok
 }
 
+// IDs returns the service IDs that have an active forward.
+func (m *Manager) IDs() []string {
+	ids := make([]string, 0, len(m.active))
+	for id := range m.active {
+		ids = append(ids, id)
+	}
+	return ids
+}
+
 // Add forwards l to the same local port if it is free, otherwise to another
 // free port, and returns the forward. If l is already forwarded, Add returns
 // the existing forward.
@@ -44,7 +53,7 @@ func (m *Manager) Add(ctx context.Context, l discovery.Listener) (Forward, error
 		return f, nil
 	}
 	var last error
-	for attempt := 0; attempt < 8; attempt++ {
+	for attempt := range 8 {
 		if err := ctx.Err(); err != nil {
 			return Forward{}, err
 		}
