@@ -265,25 +265,38 @@ func (w *worker) poll() error {
 		}
 		next[l.ID()] = Service{Listener: l, ID: l.ID(), Enabled: enabled, Status: "disabled"}
 	}
-	for id := range w.records {
+	var errs []error
+	for _, id := range w.tunnels.IDs() {
 		if _, exists := next[id]; !exists {
 			if err := w.tunnels.Remove(ctx, id); err != nil {
-				return err
+				errs = append(errs, fmt.Errorf("remove %s: %w", id, err))
 			}
 		}
 	}
+
 	w.records = next
 	for id, s := range w.records {
+		if ctx.Err() != nil || !w.conn.Alive() {
+			errs = append(errs, errors.New("connection lost while forwarding"))
+			break
+		}
+
 		if s.Enabled {
 			f, err := w.tunnels.Add(ctx, s.Listener)
 			if err != nil {
-				return err
+				s.Status = "failed"
+				errs = append(errs, fmt.Errorf("forward %s: %w", id, err))
+			} else {
+				s.Local, s.Status = f.Local, "forwarded"
 			}
-			s.Local, s.Status = f.Local, "forwarded"
 		}
 		w.records[id] = s
 	}
-	w.status, w.lastError, w.lastScan = "connected", "", time.Now()
+	w.lastScan = time.Now()
+	if err := errors.Join(errs...); err != nil {
+		return err
+	}
+	w.status, w.lastError = "connected", ""
 	w.publish()
 	return nil
 }
