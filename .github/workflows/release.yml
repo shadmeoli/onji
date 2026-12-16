@@ -1,0 +1,59 @@
+# Builds the Linux binaries for a tagged release and attaches them to it.
+# It runs when a release (or prerelease) is published, so the release and its
+# notes already exist. It only uploads files; it never edits the notes.
+name: Release
+on:
+  release:
+    types: [published]
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+env:
+  ALLOWED_ACTORS: shadmeoli
+jobs:
+  linux-binaries:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Build only releases from listed users
+        env:
+          ACTOR: ${{ github.actor }}
+        run: |
+          case " ${ALLOWED_ACTORS} " in
+            *" ${ACTOR} "*) exit 0 ;;
+          esac
+          echo "Release ${TAG} was created by ${ACTOR}, who is not in:${ALLOWED_ACTORS}. No binaries were built."
+          exit 1
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: make check
+      - name: Build and package
+        run: |
+          mkdir -p dist
+          for arch in amd64 arm64; do
+            name="onji_${TAG}_linux_${arch}"
+            mkdir -p "dist/${name}"
+            for cmd in onji onjid; do
+              CGO_ENABLED=0 GOOS=linux GOARCH="${arch}" \
+                go build -trimpath -ldflags='-s -w' -o "dist/${name}/${cmd}" "./cmd/${cmd}"
+            done
+            cp README.md CHANGELOG.md config.example.json "dist/${name}/"
+            tar -C dist -czf "dist/${name}.tar.gz" "${name}"
+          done
+          (cd dist && sha256sum -- *.tar.gz > SHA256SUMS && cat SHA256SUMS)
+      - name: Attach to the release
+        # --clobber replaces files of the same name, so a rerun is safe. The
+        # release notes are left as they are.
+        run: gh release upload "${TAG}" dist/*.tar.gz dist/SHA256SUMS --clobber
