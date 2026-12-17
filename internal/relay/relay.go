@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"strconv"
 	"strings"
@@ -80,4 +81,25 @@ func checkAddr(addr string) error {
 
 func (f *Forwarder) serve(ln net.Listener, remote string) {}
 
-func pipe(local, remote net.Conn) {}
+func pipe(local, remote net.Conn) {
+	defer local.Close()
+	defer remote.Close()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		copyHalf(remote, local)
+	}()
+	copyHalf(local, remote)
+	<-done
+}
+
+func copyHalf(dst, src net.Conn) {
+	if _, err := io.Copy(dst, src); err != nil {
+		_ = src.Close()
+		_ = dst.Close()
+		return
+	}
+	if cw, ok := dst.(interface{ CloseWrite() error }); ok {
+		_ = cw.CloseWrite()
+	}
+}

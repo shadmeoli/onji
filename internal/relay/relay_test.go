@@ -1,6 +1,11 @@
 package relay
 
-import "testing"
+import (
+	"io"
+	"net"
+	"testing"
+	"time"
+)
 
 func TestParseSpec(t *testing.T) {
 	for _, tt := range []struct {
@@ -24,5 +29,52 @@ func TestParseSpec(t *testing.T) {
 				t.Errorf("parseSpec(%q) = %q, %q; want %q, %q", tt.spec, local, remote, tt.local, tt.remote)
 			}
 		})
+	}
+}
+
+func tcpPair(t *testing.T) (client, server *net.TCPConn) {
+	t.Helper()
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	c, err := net.Dial("tcp4", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := ln.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close(); s.Close() })
+	return c.(*net.TCPConn), s.(*net.TCPConn)
+}
+
+func TestPipeCopiesBothWaysAndHalfCloses(t *testing.T) {
+	user, localEnd := tcpPair(t)
+	remoteEnd, service := tcpPair(t)
+	for _, c := range []*net.TCPConn{user, service} {
+		c.SetDeadline(time.Now().Add(5 * time.Second))
+	}
+	done := make(chan struct{})
+	go func() { pipe(localEnd, remoteEnd); close(done) }()
+
+	user.Write([]byte("ping"))
+	user.CloseWrite()
+	if got, err := io.ReadAll(service); err != nil || string(got) != "ping" {
+		t.Fatalf("service read %q, %v; want \"ping\", EOF", got, err)
+	}
+
+	service.Write([]byte("pong"))
+	service.Close()
+	if got, err := io.ReadAll(user); err != nil || string(got) != "pong" {
+		t.Fatalf("user read %q, %v; want \"pong\", EOF", got, err)
+	}
+
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("pipe did not return after both sides finished")
 	}
 }
