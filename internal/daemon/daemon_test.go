@@ -78,7 +78,7 @@ func testWorker(t *testing.T, mode string) (*worker, *fakeConn) {
 	cfg := config.Config{PollInterval: config.Duration(time.Second), CommandTimeout: config.Duration(time.Second), MaxServices: 10, MaxProcesses: 10, Hosts: []config.Host{{Name: "dev", SSH: "dev", Discovery: mode}}}
 	d := &Daemon{ctx: ctx, states: map[string]HostState{}, workers: map[string]*worker{}, started: time.Now()}
 	w := &worker{d: d, cfg: cfg, host: cfg.Hosts[0], records: map[string]Service{}, baseline: map[string]bool{}}
-	w.connect = func(context.Context, context.Context, string, string) (connection, error) {
+	w.connect = func(context.Context, context.Context, config.Host, string) (connection, error) {
 		f.alive = true
 		return f, nil
 	}

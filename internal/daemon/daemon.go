@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"onji/internal/config"
+	"onji/internal/container"
 	"onji/internal/discovery"
 	"onji/internal/process"
 	"onji/internal/ssh"
@@ -33,12 +34,13 @@ type Service struct {
 
 // HostState is the published state of a host and its services.
 type HostState struct {
-	Name     string    `json:"name"`
-	SSH      string    `json:"ssh"`
-	Status   string    `json:"status"`
-	Error    string    `json:"error,omitempty"`
-	LastScan time.Time `json:"last_scan"`
-	Services []Service `json:"services"`
+	Name      string    `json:"name"`
+	SSH       string    `json:"ssh,omitempty"`
+	Container string    `json:"container,omitempty"`
+	Status    string    `json:"status"`
+	Error     string    `json:"error,omitempty"`
+	LastScan  time.Time `json:"last_scan"`
+	Services  []Service `json:"services"`
 }
 
 // Stats reports the daemon's own runtime resource use.
@@ -63,7 +65,7 @@ type connection interface {
 	Close() error
 }
 
-type connector func(context.Context, context.Context, string, string) (connection, error)
+type connector func(context.Context, context.Context, config.Host, string) (connection, error)
 
 type reply struct {
 	processes []process.Info
@@ -109,8 +111,19 @@ type worker struct {
 // sockets in controlDir. Workers stop when ctx is cancelled; Wait blocks until
 // they have.
 func Start(ctx context.Context, cfg config.Config, controlDir string) (*Daemon, error) {
-	return start(ctx, cfg, controlDir, func(life, attempt context.Context, host, path string) (connection, error) {
-		return ssh.Connect(life, attempt, host, path)
+	return start(ctx, cfg, controlDir, func(life, attempt context.Context, host config.Host, path string) (connection, error) {
+		if host.Container != "" {
+			c, err := container.Connect(life, attempt, host.Container)
+			if err != nil {
+				return nil, err
+			}
+			return c, nil
+		}
+		m, err := ssh.Connect(life, attempt, host.SSH, path)
+		if err != nil {
+			return nil, err
+		}
+		return m, nil
 	})
 }
 
@@ -239,7 +252,7 @@ func (w *worker) poll() error {
 		w.disconnect()
 	}
 	if w.conn == nil {
-		conn, err := w.connect(w.d.ctx, ctx, w.host.SSH, w.path)
+		conn, err := w.connect(w.d.ctx, ctx, w.host, w.path)
 		if err != nil {
 			return err
 		}
@@ -398,7 +411,7 @@ func (w *worker) report(status string, err error) {
 }
 
 func (w *worker) publish() {
-	h := HostState{Name: w.host.Name, SSH: w.host.SSH, Status: w.status, Error: w.lastError, LastScan: w.lastScan, Services: make([]Service, 0, len(w.records))}
+	h := HostState{Name: w.host.Name, SSH: w.host.SSH, Container: w.host.Container, Status: w.status, Error: w.lastError, LastScan: w.lastScan, Services: make([]Service, 0, len(w.records))}
 	for _, s := range w.records {
 		h.Services = append(h.Services, s)
 	}
