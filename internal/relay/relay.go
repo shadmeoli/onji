@@ -5,7 +5,10 @@ package relay
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
+	"strconv"
+	"strings"
 )
 
 type Dialer interface {
@@ -42,7 +45,37 @@ func (f *Forwarder) Stats() Stats {
 }
 
 func parseSpec(spec string) (local, remote string, err error) {
-	return "", "", errors.ErrUnsupported
+	host, rest, _ := strings.Cut(spec, ":")
+	port, remote, ok := strings.Cut(rest, ":")
+
+	if !ok {
+		return "", "", fmt.Errorf("invalid forward spec %q: %w", spec, err)
+	}
+	local = net.JoinHostPort(host, port)
+	for _, addr := range []string{local, remote} {
+		if err := checkAddr(addr); err != nil {
+			return "", "", fmt.Errorf("invalid forward spec %q: %w", spec, err)
+		}
+	}
+
+	return local, remote, nil
+
+}
+
+func checkAddr(addr string) error {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return err
+	}
+	if host == "" {
+		return errors.New("missing host")
+
+	}
+	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+		return fmt.Errorf("invalid port %q", port)
+	}
+
+	return nil
 }
 
 func (f *Forwarder) serve(ln net.Listener, remote string) {}
