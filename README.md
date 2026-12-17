@@ -1,21 +1,26 @@
 # Onji
 
-Automatic SSH port forwarding with an independent Go daemon and an optional
-Bubble Tea terminal UI. Start a service on a configured SSH host; Onji discovers
-its listening port and forwards it locally. Detaching the TUI leaves the daemon
-and its tunnels running.
+Onji forwards your dev servers to `localhost` so you don't have to write
+`ssh -L` by hand. Start a service on an SSH host, or inside a Docker container on
+your own machine, and Onji spots the new port and forwards it. A small Go daemon
+does the work, and an optional terminal UI shows you what's going on. Closing the
+UI leaves the daemon and its tunnels running.
 
 ## Requirements
 
-- **Local:** Linux, Go 1.26+ to build, and OpenSSH with multiplexing.
-- **Remote:** Linux with `/proc`, Python 3.9+, and `ss` from iproute2. Safe process
-  termination requires `pidfd_open` support (Linux 5.3+).
-- Non-interactive SSH authentication and an already trusted host key. Onji uses
-  your SSH config, keys/agent, and jump hosts. It does not prompt for passwords
-  or accept unknown host keys.
+- **Local:** Linux and Go 1.26+ to build. You also need OpenSSH with
+  multiplexing for SSH hosts, and the `docker` CLI for container hosts.
+- **Remote** (an SSH host or a container): Linux with `/proc` and Python 3.9+.
+  Onji uses `ss` from iproute2 when it's installed, but doesn't need it. Safe
+  process termination requires `pidfd_open` support (Linux 5.3+).
+- **SSH hosts:** non-interactive SSH authentication and an already trusted host
+  key. Onji uses your SSH config, keys/agent, and jump hosts. It does not prompt
+  for passwords or accept unknown host keys.
+- **Container hosts:** see [Docker containers](#docker-containers).
 
-Small Python inspection scripts run over SSH. Onji installs no remote daemon or
-packages. Other operating systems are not supported in this version.
+Small Python inspection scripts run over SSH, or through `docker exec` for a
+container. Onji installs nothing on the other side. Other operating systems are
+not supported in this version.
 
 ## Quick start
 
@@ -97,8 +102,9 @@ These events belong in that log when they happen:
 - A forward created, removed, or moved because the preferred local port was taken.
 - The process exiting because another `onjid` already holds the socket.
 
-A successful poll stays out of the log. Forwarded traffic stays out too: those
-bytes are carried by OpenSSH and never enter the Go process.
+A successful poll stays out of the log. Forwarded traffic stays out too: on SSH
+hosts OpenSSH carries those bytes, and on container hosts `onjid` relays them
+without ever logging them.
 
 ## Configuration
 
@@ -147,6 +153,50 @@ The socket defaults to `$XDG_RUNTIME_DIR/onji/onji.sock`, falling back to
 `/tmp/onji-UID/onji.sock`. Both commands accept `--socket PATH`. Its containing
 directory must be owned by you with mode `0700`; the socket has mode `0600`.
 
+## Docker containers
+
+A host can also be a Docker container running on your own machine, like a
+devcontainer. Swap `ssh` for `container` and give it the container's name or ID:
+
+```json
+{
+  "name": "app",
+  "container": "my-devcontainer",
+  "include_ports": [3000, 5173]
+}
+```
+
+Everything else in the host block works the same way. A host has either `ssh`
+or `container`, never both. `onji --config-init` only sets up SSH hosts for now,
+so add container hosts by editing the config.
+
+Run `docker ps` to find the name. Devcontainers often get a generated name that
+changes when you rebuild, so give yours a fixed one, for example with
+`"runArgs": ["--name", "my-devcontainer"]` in `devcontainer.json`. The user
+running `onjid` must be able to use Docker without `sudo`.
+
+There's no SSH connection here, so `onjid` carries the traffic itself.
+Discovery and the process view run through `docker exec`, so the container needs
+Python 3.9+. `onjid` also keeps an eye on the container: if you stop or rebuild
+it, the host shows as disconnected and its local ports are freed. Once the
+container is back, Onji picks it up again on the next poll.
+
+How `onjid` gets into the container depends on how you run Docker:
+
+- **Regular (rootful) Docker.** `onjid` connects to the container's address on
+  its Docker network. Anything listening on all addresses (`0.0.0.0` or `::`)
+  works. A server bound only to `localhost` inside the container can't be
+  reached this way: it still shows up as forwarded, but connections to it fail.
+  For now, start those servers on all addresses, for example
+  `vite --host 0.0.0.0`.
+- **Rootless Docker.** `onjid` starts a small helper (`onjid relay-helper`)
+  inside the container's network namespace with `nsenter` from util-linux, so
+  `localhost`-only servers work too. This path is new and still experimental.
+  If it misbehaves, please open an issue.
+
+Containers on host networking (`network_mode: host`) aren't supported. Their
+ports are already on your machine, so there's nothing to forward.
+
 ## TUI and CLI
 
 | Key | Action |
@@ -179,10 +229,11 @@ A supervisor may restart it.
 
 **Removing a tunnel never terminates the application.** The process view includes
 applications without listening ports. Controls target individual processes owned
-by the SSH user. Process groups, service-manager integration, and tmux/screen
-session labels are not implemented. Listening services inside those sessions are
-discovered without attaching. Process metadata is shown when permissions allow;
-shared listeners show one available owning process.
+by the SSH user, or on a container host by the user `docker exec` runs as.
+Process groups, service-manager integration, and tmux/screen session labels are
+not implemented. Listening services inside those sessions are discovered without
+attaching. Process metadata is shown when permissions allow; shared listeners
+show one available owning process.
 
 ## Architecture and long-running operation
 
@@ -192,10 +243,12 @@ cmd/
   onjid/      Daemon entry point
 internal/
   config/     Host settings and discovery rules
+  container/  Docker container hosts and the rootless relay helper
   daemon/     Per-host supervision, reconciliation, and snapshots
   discovery/  Linux listening-port inspection
   ipc/        Versioned HTTP API over a private Unix socket
   process/    Process listing and identity-checked signals through pidfds
+  relay/      Local forwards and traffic relaying for container hosts
   ssh/        OpenSSH subprocess and control-connection ownership
   tunnel/     Forward creation, collision handling, and removal
   tui/        Bubble Tea, Bubbles, and Lip Gloss interface
@@ -203,9 +256,12 @@ integration/  Isolated real-SSH lifecycle test
 packaging/    Optional systemd user unit
 ```
 
-OpenSSH carries forwarded traffic; Go handles discovery and management. Go GC
-does not directly pause established tunnel traffic. Each host has one serial
-worker, a bounded command queue, and one owned SSH master. Polls never overlap
+On SSH hosts OpenSSH carries forwarded traffic, and Go handles discovery and
+management. On container hosts `onjid` relays the traffic itself, but it copies
+between sockets inside the kernel with `splice`, so those bytes don't pass
+through the Go heap either. Go GC does not directly pause established tunnel
+traffic. Each host has one serial worker, a bounded command queue, and one owned
+connection: an SSH master or a container. Polls never overlap
 within a host. Failed connections back off and reconcile on recovery. Shutdown
 cancels work, reaps SSH children, and removes control sockets.
 
