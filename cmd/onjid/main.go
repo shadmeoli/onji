@@ -15,11 +15,19 @@ import (
 	"time"
 
 	"onji/internal/config"
+	"onji/internal/container"
 	"onji/internal/daemon"
 	"onji/internal/ipc"
 )
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == container.HelperArg {
+		if err := container.RunHelper(); err != nil {
+			fmt.Fprintln(os.Stderr, "onjid relay-helper:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "onjid:", err)
 		os.Exit(1)

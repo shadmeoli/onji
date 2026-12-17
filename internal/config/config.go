@@ -28,10 +28,12 @@ func (d *Duration) UnmarshalJSON(b []byte) error {
 	return err
 }
 
-// Host is an SSH target that onjid watches for listening services.
+// Host is an SSH target or a local Docker container that onjid watches for
+// listening services. Exactly one of SSH and Container is set.
 type Host struct {
 	Name         string `json:"name"`
-	SSH          string `json:"ssh"`
+	SSH          string `json:"ssh,omitempty"`
+	Container    string `json:"container,omitempty"`
 	Discovery    string `json:"discovery"`
 	AutoForward  *bool  `json:"auto_forward,omitempty"`
 	IncludePorts []int  `json:"include_ports,omitempty"`
@@ -95,8 +97,9 @@ func Load(path string) (Config, error) {
 }
 
 var (
-	nameRE = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
-	sshRE  = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_@.:%+\[\]-]{0,253}$`)
+	nameRE      = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
+	sshRE       = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_@.:%+\[\]-]{0,253}$`)
+	containerRE = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
 )
 
 // Validate checks c's limits and hosts, and fills in each host's default
@@ -124,7 +127,14 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("invalid or duplicate host name %q", h.Name)
 		}
 		names[h.Name] = true
-		if !sshRE.MatchString(h.SSH) {
+		switch {
+		case h.SSH != "" && h.Container != "":
+			return fmt.Errorf("host %s: set ssh or container, not both", h.Name)
+		case h.Container != "":
+			if !containerRE.MatchString(h.Container) {
+				return fmt.Errorf("host %s: container must be a Docker container name or ID", h.Name)
+			}
+		case !sshRE.MatchString(h.SSH):
 			return fmt.Errorf("host %s: ssh must be an SSH config alias or user@hostname", h.Name)
 		}
 		if h.Discovery == "" {

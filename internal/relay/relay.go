@@ -1,5 +1,6 @@
 // Package relay forwards local TCP ports to addresses reached through a
 // Dialer, for hosts that have no OpenSSH master to carry the traffic.
+// Also I am new to linux epoll is if it breaks something, yikeeees souweeee
 package relay
 
 import (
