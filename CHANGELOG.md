@@ -5,6 +5,38 @@ All notable changes to Onji are listed here. Tags follow
 Each release is published on `master`, and the same commit is published on
 `beta` with a `-beta` suffix.
 
+## [v0.2.0-sagiri] - 2026-12-17
+
+Prerelease on `beta`: `v0.2.0-sagiri-beta`.
+
+### Added
+
+- Local Docker containers as hosts. Set `"container": "NAME"` on a host instead
+  of `"ssh"`, and `onjid` watches that container without SSH: it discovers its
+  listening services, forwards them to `127.0.0.1`, and reconnects when the
+  container restarts (#6).
+- `onjid` now relays the traffic for container hosts itself. Bytes are copied
+  between sockets inside the kernel, and cancelling a forward closes its
+  listener and every connection on it (#6).
+- On rootless Docker, `onjid` reaches the container through a small helper that
+  runs in the container's network namespace through `nsenter`. This path is
+  experimental (#6).
+- Discovery no longer needs `ss`. When it is missing, listening sockets are read
+  from `/proc/net/tcp` and `/proc/net/tcp6`, so a container only needs
+  Python 3.9+ (#6).
+
+### Changed
+
+- A host must set exactly one of `ssh` or `container`.
+- `onji status --json` shows `container` for container hosts and leaves out
+  `ssh` for them.
+
+### Known limitations
+
+- On rootful Docker, a service that listens only on the container's loopback is
+  listed as forwarded but cannot be reached.
+- Containers using host networking are not supported.
+
 ## [v0.1.1-gabimaru] - 2026-12-16
 
 Prerelease on `beta`: `v0.1.1-gabimaru-beta`.
@@ -45,5 +77,6 @@ First release. `onjid` watches services on configured SSH hosts and forwards
 their listening ports to `127.0.0.1`. `onji` is the terminal UI and CLI.
 Prerelease on `beta`: `v0.0.1-beta`.
 
+[v0.2.0-sagiri]: https://github.com/shadmeoli/onji/compare/v0.1.1-gabimaru...v0.2.0-sagiri
 [v0.1.1-gabimaru]: https://github.com/shadmeoli/onji/compare/v0.0.1...v0.1.1-gabimaru
 [v0.0.1]: https://github.com/shadmeoli/onji/releases/tag/v0.0.1
