@@ -5,6 +5,22 @@ All notable changes to Onji are listed here. Tags follow
 Each release is published on `master`, and the same commit is published on
 `beta` with a `-beta` suffix.
 
+## [v0.3.0-beta] - 2026-12-24
+
+Prerelease on `beta` only.
+
+### Added
+
+- Container ports are now found from the host by reading `/proc/<pid>/net/tcp`
+  and `tcp6`, so slim images without Python or a shell work.
+
+### Changed
+
+- Services on container hosts are listed without a process name or PID, and
+  can't be stopped from the services list. The process view still can, and still
+  needs Python 3.9+ in the container.
+- SSH hosts are unchanged.
+
 ## [v0.2.1-sagiri] - 2026-12-24
 
 Prerelease on `beta`: `v0.2.1-sagiri-beta`.
@@ -87,6 +103,7 @@ First release. `onjid` watches services on configured SSH hosts and forwards
 their listening ports to `127.0.0.1`. `onji` is the terminal UI and CLI.
 Prerelease on `beta`: `v0.0.1-beta`.
 
+[v0.3.0-beta]: https://github.com/shadmeoli/onji/compare/v0.2.1-sagiri-beta...v0.3.0-beta
 [v0.2.1-sagiri]: https://github.com/shadmeoli/onji/compare/v0.2.0-sagiri...v0.2.1-sagiri
 [v0.2.0-sagiri]: https://github.com/shadmeoli/onji/compare/v0.1.1-gabimaru...v0.2.0-sagiri
 [v0.1.1-gabimaru]: https://github.com/shadmeoli/onji/compare/v0.0.1...v0.1.1-gabimaru

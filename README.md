@@ -10,16 +10,16 @@ UI leaves the daemon and its tunnels running.
 
 - **Local:** Linux and Go 1.26+ to build. You also need OpenSSH with
   multiplexing for SSH hosts, and the `docker` CLI for container hosts.
-- **Remote** (an SSH host or a container): Linux with `/proc` and Python 3.9+.
-  Onji uses `ss` from iproute2 when it's installed, but doesn't need it. Safe
+- **Remote** (an SSH host or a container): Linux with `/proc`. SSH hosts need
+  Python 3.9+. Containers need it only for the process view. On SSH hosts, Onji uses `ss` from iproute2 when it's installed, but doesn't need it. Safe
   process termination requires `pidfd_open` support (Linux 5.3+).
 - **SSH hosts:** non-interactive SSH authentication and an already trusted host
   key. Onji uses your SSH config, keys/agent, and jump hosts. It does not prompt
   for passwords or accept unknown host keys.
 - **Container hosts:** see [Docker containers](#docker-containers).
 
-Small Python inspection scripts run over SSH, or through `docker exec` for a
-container. Onji installs nothing on the other side. Other operating systems are
+Small Python inspection scripts run over SSH. Container ports are read from the
+host, and only the process view runs Python through `docker exec`. Onji installs nothing on the other side. Other operating systems are
 not supported in this version.
 
 ## Quick start
@@ -176,8 +176,10 @@ changes when you rebuild, so give yours a fixed one, for example with
 running `onjid` must be able to use Docker without `sudo`.
 
 There's no SSH connection here, so `onjid` carries the traffic itself.
-Discovery and the process view run through `docker exec`, so the container needs
-Python 3.9+. `onjid` also keeps an eye on the container: if you stop or rebuild
+It finds ports by reading the container's `/proc/<pid>/net/tcp` from the host, so
+the container doesn't need Python, but services are listed without a process name
+or PID. The process view still runs through `docker exec` and needs Python 3.9+
+in the container. `onjid` also keeps an eye on the container: if you stop or rebuild
 it, the host shows as disconnected and its local ports are freed. Once the
 container is back, Onji picks it up again on the next poll.
 
