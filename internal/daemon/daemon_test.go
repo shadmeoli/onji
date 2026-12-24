@@ -41,6 +41,10 @@ func (f *fakeConn) Run(ctx context.Context, script string) ([]byte, error) {
 	return json.Marshal(f.listeners)
 }
 
+func (f *fakeConn) Scan(ctx context.Context, host config.Host, limit int) ([]discovery.Listener, error) {
+	return discovery.Scan(ctx, f, host, limit)
+}
+
 func (f *fakeConn) Alive() bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()

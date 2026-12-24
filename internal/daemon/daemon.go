@@ -61,8 +61,15 @@ type State struct {
 type connection interface {
 	ssh.Runner
 	tunnel.Transport
+	Scan(ctx context.Context, host config.Host, limit int) ([]discovery.Listener, error)
 	Alive() bool
 	Close() error
+}
+
+type sshConn struct{ *ssh.Master }
+
+func (c sshConn) Scan(ctx context.Context, host config.Host, limit int) ([]discovery.Listener, error) {
+	return discovery.Scan(ctx, c, host, limit)
 }
 
 type connector func(context.Context, context.Context, config.Host, string) (connection, error)
@@ -123,7 +130,7 @@ func Start(ctx context.Context, cfg config.Config, controlDir string) (*Daemon, 
 		if err != nil {
 			return nil, err
 		}
-		return m, nil
+		return sshConn{m}, nil
 	})
 }
 
@@ -258,7 +265,7 @@ func (w *worker) poll() error {
 		}
 		w.conn, w.tunnels = conn, tunnel.New(conn)
 	}
-	listeners, err := discovery.Scan(ctx, w.conn, w.host, w.cfg.MaxServices)
+	listeners, err := w.conn.Scan(ctx, w.host, w.cfg.MaxServices)
 	if err != nil {
 		return err
 	}
