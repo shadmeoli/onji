@@ -5,6 +5,16 @@ All notable changes to Onji are listed here. Tags follow
 Each release is published on `master`, and the same commit is published on
 `beta` with a `-beta` suffix.
 
+## [v0.2.1-sagiri] - 2026-12-24
+
+Prerelease on `beta`: `v0.2.1-sagiri-beta`.
+
+### Fixed
+
+- `onji` no longer panics with `index out of range` when the terminal is resized
+  from 100 or more columns to fewer while services are listed. Opening the
+  process view with `p` or `tab` could crash the same way and is fixed too.
+
 ## [v0.2.0-sagiri] - 2026-12-17
 
 Prerelease on `beta`: `v0.2.0-sagiri-beta`.
@@ -77,6 +87,7 @@ First release. `onjid` watches services on configured SSH hosts and forwards
 their listening ports to `127.0.0.1`. `onji` is the terminal UI and CLI.
 Prerelease on `beta`: `v0.0.1-beta`.
 
+[v0.2.1-sagiri]: https://github.com/shadmeoli/onji/compare/v0.2.0-sagiri...v0.2.1-sagiri
 [v0.2.0-sagiri]: https://github.com/shadmeoli/onji/compare/v0.1.1-gabimaru...v0.2.0-sagiri
 [v0.1.1-gabimaru]: https://github.com/shadmeoli/onji/compare/v0.0.1...v0.1.1-gabimaru
 [v0.0.1]: https://github.com/shadmeoli/onji/releases/tag/v0.0.1
