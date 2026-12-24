@@ -231,6 +231,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) resize() {
+	m.table.SetRows(make([]table.Row, len(m.table.Rows())))
 	m.table.SetHeight(max(3, m.height-13))
 	m.table.SetWidth(max(20, m.width-4))
 	m.filter.SetWidth(max(10, m.width-8))
