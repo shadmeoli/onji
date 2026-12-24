@@ -16,11 +16,14 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"onji/internal/config"
+	"onji/internal/discovery"
 	"onji/internal/relay"
 )
 
 type Conn struct {
 	name      string
+	pid       int
 	pidfd     int
 	fwd       *relay.Forwarder
 	helper    *helper
@@ -53,7 +56,7 @@ func Connect(life, attempt context.Context, name string) (*Conn, error) {
 	if err != nil {
 		return nil, fmt.Errorf("watch container %s: %w", name, err)
 	}
-	c := &Conn{name: name, pidfd: pidfd}
+	c := &Conn{name: name, pid: info.State.Pid, pidfd: pidfd}
 	again, err := inspect(attempt, name)
 	if err == nil && again.State.Pid != info.State.Pid {
 		err = fmt.Errorf("container %s restarted while connecting", name)
@@ -92,6 +95,18 @@ func (c *Conn) Run(ctx context.Context, script string) ([]byte, error) {
 		return nil, fmt.Errorf("container %s is not running", c.name)
 	}
 	return docker(ctx, "exec", c.name, "sh", "-c", script)
+}
+
+func (c *Conn) Scan(_ context.Context, host config.Host, limit int) ([]discovery.Listener, error) {
+	listeners, err := discovery.ReadProcNet(c.pid)
+	// A dead container's PID may have been reused.
+	if !c.Alive() {
+		return nil, fmt.Errorf("container %s is not running", c.name)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return discovery.Filter(listeners, host, limit)
 }
 
 func (c *Conn) Forward(ctx context.Context, spec string) error {
